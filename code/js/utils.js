@@ -2,6 +2,7 @@ const DB_KEYS = {
   CONFIG: 'config:gitlab',
   PROJECTS: 'projects:list',
   HISTORY: 'history:search',
+  CLONES: 'clones:map',
 };
 if (typeof window !== 'undefined') {
   window.DB_KEYS = DB_KEYS;

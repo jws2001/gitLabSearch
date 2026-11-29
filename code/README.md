@@ -15,8 +15,9 @@
   - `Cmd/Ctrl + C` 复制 HTTPS clone 地址
   - `Cmd/Ctrl + Shift + C` 复制 SSH clone 地址
   - **`Cmd/Ctrl + Shift + Enter` 一键 git clone**（HTTPS 协议，后台执行）
+  - **`Alt/Option + Shift + Enter` 用 VS Code 打开仓库**（本地已克隆则直接打开；未克隆时提示克隆后打开）
   - `↑ / ↓` 列表导航、`Esc` 清空或退出
-- 设置页：配置地址、Token、测试连接、默认克隆目录、立即同步、清除缓存
+- 设置页：配置地址、Token、测试连接、默认克隆目录、VS Code 命令、立即同步、清除缓存
 
 ## 一键克隆说明
 
@@ -28,6 +29,18 @@
 - 失败时：显示错误并提供「复制 git clone 命令」兜底
 
 **注意**：私有仓库 HTTPS 克隆依赖系统的 git credential helper（macOS Keychain / Windows Credential Manager）。如果是首次对该 GitLab 实例做 HTTPS 克隆，建议先在终端手动 `git clone` 一次让系统存下凭证，之后插件一键克隆就能无感执行。否则可能因为需要交互式输入用户名/密码而失败（插件设置了 `GIT_TERMINAL_PROMPT=0` 禁止交互挂死，会直接报错）。
+
+## VS Code 打开说明
+
+- 触发：在搜索页选中项目 → 按 `Alt/Option + Shift + Enter`
+- 本地定位顺序：
+  1. 克隆记录 `clones:map` 中该项目的目录
+  2. `${默认克隆目录}/${项目名}`
+- 若本地未找到克隆，顶部横幅提供三种操作：
+  - **克隆并打开**：执行一键克隆，完成后立即用 VS Code 打开
+  - **选择本地目录…**：手动指定仓库所在目录（会记入克隆记录，下次直接打开）
+  - **复制 clone 地址**
+- 打开方式：优先执行设置中的「VS Code 命令」（默认 `code`，可填完整路径）；命令不存在时回退到 macOS `open -a "Visual Studio Code"`，最后回退到 `vscode://file/...` 协议
 
 ## 目录结构
 
@@ -75,11 +88,12 @@ uTools 本地开发加载：
 
 | 键 | 说明 |
 |---|---|
-| `config:gitlab` | `{ baseUrl, token, cloneDir, lastSyncAt }` |
+| `config:gitlab` | `{ baseUrl, token, cloneDir, vscodeCommand, lastSyncAt }` |
 | `projects:list` | `{ items: [...], updatedAt }` |
 | `history:search` | `{ items: string[] }`（最多 20 条） |
+| `clones:map` | `{ items: { "group/repo": "/本地/路径" } }`（VS Code 打开时定位用） |
 
-点「清除缓存」会清掉 `projects:list` 和 `history:search`（保留配置）。
+点「清除缓存」会清掉 `projects:list` 和 `history:search`（保留配置与克隆记录）。
 
 ## 已知限制 / 未做
 

@@ -1,6 +1,6 @@
 const https = require('https');
 const http = require('http');
-const { URL } = require('url');
+const { URL, pathToFileURL } = require('url');
 const { spawn } = require('child_process');
 const fs = require('fs');
 const path = require('path');
@@ -149,9 +149,9 @@ function expandHome(p) {
   return p;
 }
 
-function pickDirectory(defaultPath) {
+function pickDirectory(defaultPath, title) {
   const opts = {
-    title: '选择克隆目标目录',
+    title: title || '选择克隆目标目录',
     properties: ['openDirectory', 'createDirectory'],
   };
   const hint = expandHome(defaultPath);
@@ -170,6 +170,116 @@ function showInFileManager(p) {
     utools.shellShowItemInFolder(p);
   } else if (typeof utools.shellOpenPath === 'function') {
     utools.shellOpenPath(p);
+  }
+}
+
+// 记录「项目路径 -> 本地克隆目录」的映射，供 VS Code 打开时定位
+const CLONES_DB_KEY = 'clones:map';
+
+/**
+ * 查找项目在本地是否已有克隆目录。
+ * 优先查克隆记录，其次按「默认克隆目录/项目名」猜测。
+ * @param {{ path_with_namespace?: string, name?: string, id?: number|string }} project
+ * @param {string} [cloneDir]
+ * @returns {string|null}
+ */
+function findLocalRepo(project, cloneDir) {
+  if (!project) return null;
+  const projectPath = project.path_with_namespace || project.name || '';
+  const name = String(projectPath).split('/').filter(Boolean).pop() || '';
+  const key = project.path_with_namespace || (project.id != null ? String(project.id) : '');
+  const candidates = [];
+
+  const clonesDoc = dbGet(CLONES_DB_KEY) || {};
+  const clones = clonesDoc.items || clonesDoc;
+  if (key && clones && typeof clones[key] === 'string' && clones[key]) {
+    candidates.push(expandHome(clones[key]));
+  }
+
+  const root = expandHome(cloneDir || '');
+  if (root && name) {
+    candidates.push(path.join(root, name));
+  }
+
+  for (const dir of candidates) {
+    if (pathExists(dir)) return dir;
+  }
+  return null;
+}
+
+function spawnDetached(command, args, waitClose) {
+  return new Promise((resolve, reject) => {
+    let child;
+    try {
+      child = spawn(command, args, { detached: true, stdio: 'ignore' });
+    } catch (err) {
+      reject(err);
+      return;
+    }
+    let settled = false;
+    const fail = (err) => {
+      if (settled) return;
+      settled = true;
+      reject(err);
+    };
+    const ok = () => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    };
+    child.on('error', fail);
+    if (waitClose) {
+      child.on('close', (code) => {
+        if (code === 0) ok();
+        else fail(Object.assign(new Error(`${command} 退出码 ${code}`), { code }));
+      });
+    } else {
+      child.on('spawn', () => {
+        child.unref();
+        ok();
+      });
+    }
+  });
+}
+
+/**
+ * 用 VS Code 打开本地目录（文件夹）。
+ * 优先执行配置的命令（默认 code），失败时回退到 macOS open -a / vscode:// 协议。
+ * @param {string} target 本地目录
+ * @param {string} [command] VS Code 命令行，默认 code
+ * @returns {Promise<{ via: string }>}
+ */
+async function openInVSCode(target, command) {
+  if (!target) {
+    throw Object.assign(new Error('缺少要打开的本地目录'), { kind: 'NO_TARGET' });
+  }
+  const cmd = (command || '').trim() || 'code';
+
+  try {
+    await spawnDetached(cmd, [target], false);
+    return { via: cmd };
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+  }
+
+  // 命令不在 PATH 中：macOS 下按应用名尝试
+  if (process.platform === 'darwin') {
+    try {
+      await spawnDetached('open', ['-a', 'Visual Studio Code', target], true);
+      return { via: 'open -a' };
+    } catch (_) {}
+  }
+
+  // 最后回退到 vscode:// 协议（需系统已关联 VS Code）
+  try {
+    const filePath = pathToFileURL(String(target)).pathname;
+    utools.shellOpenExternal('vscode://file' + filePath);
+    return { via: 'protocol' };
+  } catch (_) {
+    throw Object.assign(
+      new Error('未找到 VS Code，请确认已安装，或在设置中填写 code 命令/应用路径'),
+      { kind: 'NO_VSCODE' }
+    );
   }
 }
 
@@ -247,6 +357,8 @@ window.services = {
   cloneRepo,
   pickDirectory,
   showInFileManager,
+  findLocalRepo,
+  openInVSCode,
   pathExists,
   defaultCloneDir,
   db: {

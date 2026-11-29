@@ -5,7 +5,7 @@
   "pluginName": "GitLab 项目搜索",
   "description": "快速搜索和打开你的 GitLab 项目",
   "author": "songsong",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "features": [
     {
       "code": "over",

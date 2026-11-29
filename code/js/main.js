@@ -209,6 +209,23 @@
   // --------- 一键 clone ---------
   let cloning = false;
 
+  function vscodeCommand() {
+    const config = window.services.db.get(DB_KEYS.CONFIG) || {};
+    return (config.vscodeCommand || '').trim();
+  }
+
+  function rememberClone(p, dest) {
+    if (!p || !dest) return;
+    const key = p.path_with_namespace || (p.id != null ? String(p.id) : '');
+    if (!key) return;
+    const doc = window.services.db.get(DB_KEYS.CLONES) || { items: {} };
+    const items = Object.assign({}, doc.items || {});
+    items[key] = dest;
+    try {
+      window.services.db.put(DB_KEYS.CLONES, { items });
+    } catch (_) {}
+  }
+
   function resolveCloneDir() {
     const config = window.services.db.get(DB_KEYS.CONFIG) || {};
     const configured = (config.cloneDir || '').trim();
@@ -239,7 +256,8 @@
     });
   }
 
-  async function cloneCurrent() {
+  async function cloneCurrent(options) {
+    options = options || {};
     if (cloning) {
       window.services.notify('已有克隆任务在进行中');
       return;
@@ -268,16 +286,48 @@
           showBanner(`<span class="banner-msg">克隆 ${escapeHtml(projectName)}：${escapeHtml(line)}</span>`, 'info');
         },
       });
-      showBannerWithActions(
-        `✅ 克隆完成：${escapeHtml(result.dest)}`,
-        'success',
-        [
-          { label: '在 Finder 中打开', onClick: () => window.services.showInFileManager(result.dest) },
-          { label: '复制路径', onClick: () => { window.services.copy(result.dest); window.services.notify('已复制路径'); } },
-          { label: '关闭', onClick: clearBanner },
-        ]
-      );
-      window.services.notify(`克隆完成：${projectName}`);
+      rememberClone(p, result.dest);
+
+      if (options.openInVSCodeAfter) {
+        try {
+          await window.services.openInVSCode(result.dest, vscodeCommand());
+          showBannerWithActions(
+            `✅ 克隆完成，已在 VS Code 打开：${escapeHtml(result.dest)}`,
+            'success',
+            [
+              { label: '在 Finder 中打开', onClick: () => window.services.showInFileManager(result.dest) },
+              { label: '复制路径', onClick: () => { window.services.copy(result.dest); window.services.notify('已复制路径'); } },
+              { label: '关闭', onClick: clearBanner },
+            ]
+          );
+          window.services.notify(`克隆完成，已在 VS Code 打开：${projectName}`);
+          pushHistory(currentQuery);
+        } catch (vsErr) {
+          const reason = vsErr && vsErr.kind === 'NO_VSCODE'
+            ? '未找到 VS Code 命令，请在设置中填写 code 命令或应用路径'
+            : `打开 VS Code 失败：${(vsErr && vsErr.message) || vsErr}`;
+          showBannerWithActions(
+            `⚠️ 已克隆到 ${escapeHtml(result.dest)}，但${escapeHtml(reason)}`,
+            'err',
+            [
+              { label: '在 Finder 中打开', onClick: () => window.services.showInFileManager(result.dest) },
+              { label: '前往设置', onClick: () => showView('settings') },
+              { label: '关闭', onClick: clearBanner },
+            ]
+          );
+        }
+      } else {
+        showBannerWithActions(
+          `✅ 克隆完成：${escapeHtml(result.dest)}`,
+          'success',
+          [
+            { label: '在 Finder 中打开', onClick: () => window.services.showInFileManager(result.dest) },
+            { label: '复制路径', onClick: () => { window.services.copy(result.dest); window.services.notify('已复制路径'); } },
+            { label: '关闭', onClick: clearBanner },
+          ]
+        );
+        window.services.notify(`克隆完成：${projectName}`);
+      }
     } catch (err) {
       if (err.kind === 'EXISTS') {
         showBannerWithActions(
@@ -310,6 +360,81 @@
     }
   }
 
+  // --------- 使用 VS Code 打开 ---------
+  async function openDirInVSCode(dir) {
+    try {
+      await window.services.openInVSCode(dir, vscodeCommand());
+      return true;
+    } catch (err) {
+      const reason = err && err.kind === 'NO_VSCODE'
+        ? '未找到 VS Code 命令，请在设置中填写 code 命令或应用路径'
+        : `打开 VS Code 失败：${(err && err.message) || err}`;
+      showBannerWithActions(
+        `❌ ${escapeHtml(reason)}`,
+        'err',
+        [
+          { label: '复制路径', onClick: () => { window.services.copy(dir); window.services.notify('已复制路径'); } },
+          { label: '在 Finder 中打开', onClick: () => window.services.showInFileManager(dir) },
+          { label: '前往设置', onClick: () => showView('settings') },
+          { label: '关闭', onClick: clearBanner },
+        ]
+      );
+      return false;
+    }
+  }
+
+  async function chooseLocalRepoAndOpenVSCode(p) {
+    const dir = window.services.pickDirectory('', '选择本地仓库目录');
+    if (!dir) return;
+    rememberClone(p, dir);
+    const ok = await openDirInVSCode(dir);
+    if (ok) {
+      window.services.notify(`已在 VS Code 中打开：${dir}`);
+      pushHistory(currentQuery);
+      window.services.outPlugin();
+    }
+  }
+
+  function openInVSCodeCurrent() {
+    const p = currentItem();
+    if (!p) return;
+    const config = window.services.db.get(DB_KEYS.CONFIG) || {};
+    const localDir = window.services.findLocalRepo(p, config.cloneDir || '');
+    if (localDir) {
+      openDirInVSCode(localDir).then((ok) => {
+        if (ok) {
+          window.services.notify(`已在 VS Code 中打开：${localDir}`);
+          pushHistory(currentQuery);
+          window.services.outPlugin();
+        }
+      });
+      return;
+    }
+
+    const name = (p.path_with_namespace || p.name || '').split('/').pop() || p.name || 'repo';
+    const cloneUrl = p.http_url_to_repo || p.ssh_url_to_repo || '';
+    showBannerWithActions(
+      `本地未找到 <b>${escapeHtml(name)}</b> 的克隆，是否克隆后用 VS Code 打开？`,
+      'info',
+      [
+        { label: '克隆并打开', onClick: () => cloneCurrent({ openInVSCodeAfter: true }) },
+        { label: '选择本地目录…', onClick: () => chooseLocalRepoAndOpenVSCode(p) },
+        {
+          label: '复制 clone 地址',
+          onClick: () => {
+            if (!cloneUrl) {
+              window.services.notify('该仓库没有可用的 clone 地址');
+              return;
+            }
+            window.services.copy(cloneUrl);
+            window.services.notify('已复制 clone 地址');
+          },
+        },
+        { label: '取消', onClick: clearBanner },
+      ]
+    );
+  }
+
   // --------- 事件绑定 ---------
   searchInput.addEventListener('input', debounce(doSearch, 120));
 
@@ -320,7 +445,8 @@
     if (e.key === 'Enter') {
       e.preventDefault();
       if (!ready) return;
-      if ((e.metaKey || e.ctrlKey) && e.shiftKey) cloneCurrent();
+      if (e.altKey && e.shiftKey) openInVSCodeCurrent();
+      else if ((e.metaKey || e.ctrlKey) && e.shiftKey) cloneCurrent();
       else if (e.metaKey || e.ctrlKey) openProject('mr');
       else if (e.altKey) openProject('issues');
       else if (e.shiftKey) openProject('pipelines');

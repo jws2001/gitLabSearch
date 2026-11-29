@@ -20,6 +20,7 @@
       <span><kbd>⌘↵</kbd> MR</span>
       <span><kbd>⌥↵</kbd> Issues</span>
       <span><kbd>⇧↵</kbd> Pipelines</span>
+      <span><kbd>⌥⇧↵</kbd> VS Code</span>
       <span><kbd>⌘C</kbd> HTTPS</span>
       <span><kbd>⌘⇧C</kbd> SSH</span>
       <span><kbd>⌘⇧↵</kbd> Clone</span>
@@ -78,6 +79,24 @@
       <button id="saveCloneBtn" class="primary">保存克隆配置</button>
     </div>
     <div id="cloneConfigStatus" class="status-line"></div>
+
+    <h2>VS Code 集成</h2>
+
+    <div class="field">
+      <label>
+        VS Code 命令
+        <span class="hint">留空默认使用 <code>code</code>；也可填完整路径</span>
+      </label>
+      <input id="vscodeCommand" type="text" placeholder="code" />
+      <div class="status-line">
+        在搜索页选中项目后按 <kbd>⌥⇧↵</kbd>：本地已克隆则直接用 VS Code 打开，未克隆会提示克隆后再打开。
+      </div>
+    </div>
+
+    <div class="actions">
+      <button id="saveVSCodeBtn" class="primary">保存 VS Code 配置</button>
+    </div>
+    <div id="vscodeStatus" class="status-line"></div>
 
     <h2>项目同步</h2>
 

@@ -9,6 +9,9 @@
   const browseCloneDirBtn = $('browseCloneDirBtn');
   const saveCloneBtn = $('saveCloneBtn');
   const cloneConfigStatus = $('cloneConfigStatus');
+  const vscodeCommandInput = $('vscodeCommand');
+  const saveVSCodeBtn = $('saveVSCodeBtn');
+  const vscodeStatus = $('vscodeStatus');
   const syncBtn = $('syncBtn');
   const clearBtn = $('clearBtn');
   const openSearchBtn = $('openSearchBtn');
@@ -30,6 +33,7 @@
     baseUrlInput.value = config.baseUrl || 'https://gitlab.com';
     tokenInput.value = config.token || '';
     cloneDirInput.value = config.cloneDir || '';
+    vscodeCommandInput.value = config.vscodeCommand || '';
   }
 
   function refreshStats() {
@@ -177,6 +181,13 @@
     setStatus(cloneConfigStatus, dir ? `已保存：${dir}` : '已保存（留空，每次弹出选择器）', 'success');
   });
 
+  saveVSCodeBtn.addEventListener('click', () => {
+    const command = vscodeCommandInput.value.trim();
+    const existing = window.services.db.get(DB_KEYS.CONFIG) || {};
+    window.services.db.put(DB_KEYS.CONFIG, { ...existing, vscodeCommand: command });
+    setStatus(vscodeStatus, command ? `已保存：${command}` : '已保存（使用默认 code 命令）', 'success');
+  });
+
   // 暴露给 main.js 的控制接口
   window.settingsController = {
     refresh() {
@@ -185,6 +196,7 @@
       setStatus(testStatus, '');
       setStatus(syncStatus, '');
       setStatus(cloneConfigStatus, '');
+      setStatus(vscodeStatus, '');
       setTimeout(() => tokenInput.focus(), 0);
     },
   };

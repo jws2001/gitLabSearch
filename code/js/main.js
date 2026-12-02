@@ -60,12 +60,13 @@
   function init(payload) {
     clearBanner();
     const config = window.services.db.get(DB_KEYS.CONFIG);
-    if (!config || !config.token || !config.baseUrl) {
+    const token = window.services.getToken();
+    if (!config || !token || !config.baseUrl) {
       ready = false;
       renderEmpty('请先配置 GitLab 地址与 Personal Access Token', '前往设置', () => showView('settings'));
       return;
     }
-    const projectsDoc = window.services.db.get(DB_KEYS.PROJECTS);
+    const projectsDoc = window.services.cache.getProjects();
     if (!projectsDoc || !Array.isArray(projectsDoc.items) || projectsDoc.items.length === 0) {
       ready = false;
       renderEmpty('尚未同步项目，请先同步', '前往设置同步', () => showView('settings'));
@@ -180,7 +181,12 @@
     };
     const url = map[target] || web;
     if (!url) return;
-    window.services.open(url);
+    try {
+      window.services.open(url);
+    } catch (err) {
+      window.services.notify((err && err.message) || '无法打开链接');
+      return;
+    }
     pushHistory(currentQuery);
     window.services.outPlugin();
   }
@@ -304,7 +310,7 @@
           pushHistory(currentQuery);
         } catch (vsErr) {
           const reason = vsErr && vsErr.kind === 'NO_VSCODE'
-            ? '未找到 VS Code 命令，请在设置中填写 code 命令或应用路径'
+            ? '未找到 VS Code，请确认已安装，并在设置中确认命令为 code 或 code-insiders'
             : `打开 VS Code 失败：${(vsErr && vsErr.message) || vsErr}`;
           showBannerWithActions(
             `⚠️ 已克隆到 ${escapeHtml(result.dest)}，但${escapeHtml(reason)}`,
@@ -367,7 +373,7 @@
       return true;
     } catch (err) {
       const reason = err && err.kind === 'NO_VSCODE'
-        ? '未找到 VS Code 命令，请在设置中填写 code 命令或应用路径'
+        ? '未找到 VS Code，请确认已安装，并在设置中确认命令为 code 或 code-insiders'
         : `打开 VS Code 失败：${(err && err.message) || err}`;
       showBannerWithActions(
         `❌ ${escapeHtml(reason)}`,

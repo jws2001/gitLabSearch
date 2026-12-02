@@ -2,10 +2,10 @@
   "main": "index.html",
   "logo": "logo.png",
   "preload": "preload.js",
-  "pluginName": "GitLab 项目搜索",
-  "description": "快速搜索和打开你的 GitLab 项目",
+  "pluginName": "GitLab 项目搜索（非官方）",
+  "description": "非官方第三方插件，与 GitLab Inc. 无关联。快速搜索你的 GitLab 项目，并用浏览器或 VS Code 打开。",
   "author": "songsong",
-  "version": "0.2.0",
+  "version": "1.0.3",
   "features": [
     {
       "code": "over",

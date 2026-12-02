@@ -1,4 +1,6 @@
-# GitLab 项目搜索 · uTools 插件
+# GitLab 项目搜索（非官方）· uTools 插件
+
+> **非官方声明**：本插件为第三方个人开发的非官方工具，与 GitLab Inc. 无任何关联，也未获得其授权或认可。GitLab 名称及相关商标归 GitLab Inc. 所有。
 
 在 uTools 中快速搜索和打开你的 GitLab 项目。支持关键词 / 路径 / 描述 / 拼音首字母 / 驼峰缩写 模糊匹配。
 
@@ -6,7 +8,7 @@
 
 - 关键词搜索：项目名、`path_with_namespace`、描述
 - 模糊匹配：Fuse.js + 拼音首字母（如 `gls` 命中 `gitLabSearch`）
-- 本地缓存：项目列表存入 `utools.db`，离线可用
+- 本地缓存：项目列表缓存到插件本地数据文件，离线可用
 - 快捷键打开：
   - `Enter` 项目主页
   - `Cmd/Ctrl + Enter` MR 列表
@@ -40,25 +42,30 @@
   - **克隆并打开**：执行一键克隆，完成后立即用 VS Code 打开
   - **选择本地目录…**：手动指定仓库所在目录（会记入克隆记录，下次直接打开）
   - **复制 clone 地址**
-- 打开方式：优先执行设置中的「VS Code 命令」（默认 `code`，可填完整路径）；命令不存在时回退到 macOS `open -a "Visual Studio Code"`，最后回退到 `vscode://file/...` 协议
+- 打开方式：优先执行设置中的「VS Code 命令」（仅支持 `code` / `code-insiders`）；命令不存在时回退到 macOS `open -a "Visual Studio Code"`，最后回退到 `vscode://file/...` 协议
+- 安全约束：编辑器命令采用固定白名单，不接受任意命令或任意可执行路径；待打开目录必须是已存在的绝对路径目录
 
 ## 目录结构
 
 ```
 gitLabSearch/
-├── plugin.json              uTools 插件配置
-├── preload.js               Node/utools 能力桥（暴露 window.services）
-├── index.html               单页 SPA，内含「搜索」和「设置」两个 view
-├── css/style.css            样式（自动跟随系统明暗）
-├── js/
-│   ├── utils.js             工具函数（高亮、防抖、时间等）
-│   ├── search.js            Fuse 索引与查询
-│   ├── main.js              搜索 view 交互 + 路由
-│   └── settings.js          设置 view 交互
-├── lib/
-│   ├── fuse.min.js          Fuse.js 7.x
-│   └── pinyin-pro.min.js    pinyin-pro 3.x
-└── logo.png                 占位图标（128×128，可自行替换）
+├── code/                    插件运行目录（加载/打包时选这个目录）
+│   ├── plugin.json          uTools 插件配置
+│   ├── preload.js           Node/utools 能力桥（暴露 window.services）
+│   ├── index.html           单页 SPA，内含「搜索」和「设置」两个 view
+│   ├── css/style.css        样式（自动跟随系统明暗）
+│   ├── js/
+│   │   ├── utils.js         工具函数（高亮、防抖、时间等）
+│   │   ├── search.js        Fuse 索引与查询
+│   │   ├── main.js          搜索 view 交互 + 路由
+│   │   └── settings.js      设置 view 交互
+│   ├── lib/
+│   │   ├── fuse.min.js      Fuse.js 7.x
+│   │   └── pinyin-pro.min.js pinyin-pro 3.x
+│   ├── logo.png             原创图标（放大镜 + GitLab 字样，不含官方商标图形）
+│   └── gen_logo.py          图标生成脚本（仅开发用，不进入发行包）
+└── scripts/
+    └── package.js           生成 .upx 发行包（仅包含运行所需文件）
 ```
 
 ## 开发 / 加载方式
@@ -66,8 +73,16 @@ gitLabSearch/
 uTools 本地开发加载：
 
 1. 打开 uTools → 设置（右上角齿轮）→ 开发者 → 开发者工具。
-2. 点击「新增本地项目」→ 选择本目录（`gitLabSearch/`）。
+2. 点击「新增本地项目」→ 选择 `code/` 目录（`plugin.json` 所在目录）。
 3. 在 uTools 主输入框输入 `gl-setup` 进入设置页。
+
+## 打包
+
+```bash
+node scripts/package.js
+```
+
+产物输出到 `dist/gitlab-search-<version>.upx`。脚本使用白名单方式收集文件，**只包含** `plugin.json`、`logo.png`、`preload.js`、`index.html`、`css/`、`js/`、`lib/`，不会包含 README、产品说明、`gen_logo.py`、`.DS_Store` 等开发文件。
 
 ## Personal Access Token 生成
 
@@ -84,16 +99,24 @@ uTools 本地开发加载：
 
 ## 数据位置
 
-所有数据存放在 uTools 插件数据库（`utools.db`）中，键：
+### 插件本地文件（不进入 uTools 同步数据）
+
+位于 `utools.getPath('userData')/gitlab-search-plugin/`：
+
+| 文件 | 说明 |
+| --- | --- |
+| `token` | GitLab Personal Access Token，权限 `600`，仅保存在本机 |
+| `projects-cache.json` | 项目列表缓存 `{ items, updatedAt }`，可随时重新同步生成 |
+
+### uTools 数据库（仅配置与用户数据）
 
 | 键 | 说明 |
-|---|---|
-| `config:gitlab` | `{ baseUrl, token, cloneDir, vscodeCommand, lastSyncAt }` |
-| `projects:list` | `{ items: [...], updatedAt }` |
+| --- | --- |
+| `config:gitlab` | `{ baseUrl, cloneDir, vscodeCommand, lastSyncAt }`（不含 Token） |
 | `history:search` | `{ items: string[] }`（最多 20 条） |
 | `clones:map` | `{ items: { "group/repo": "/本地/路径" } }`（VS Code 打开时定位用） |
 
-点「清除缓存」会清掉 `projects:list` 和 `history:search`（保留配置与克隆记录）。
+点「清除缓存」会删除 `projects-cache.json` 和 `history:search`（保留配置与克隆记录）。旧版本残留的 `projects:list` 和明文 Token 会在首次读取时自动迁移到本地文件并从 `utools.db` 删除。
 
 ## 已知限制 / 未做
 

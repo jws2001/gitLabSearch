@@ -85,7 +85,7 @@
     <div class="field">
       <label>
         VS Code 命令
-        <span class="hint">留空默认使用 <code>code</code>；也可填完整路径</span>
+        <span class="hint">留空默认使用 <code>code</code>；仅支持 code / code-insiders</span>
       </label>
       <input id="vscodeCommand" type="text" placeholder="code" />
       <div class="status-line">
@@ -117,6 +117,12 @@
     </div>
     <div id="syncStatus" class="status-line"></div>
     <div id="syncProgress" class="progress-bar"><div class="fill"></div></div>
+
+    <h2>关于</h2>
+    <div class="status-line">
+      本插件为非官方第三方工具，与 GitLab Inc. 无任何关联；GitLab 名称与商标归 GitLab Inc. 所有。
+      GitLab Token 仅保存在本机插件数据目录，不会写入 uTools 同步数据。
+    </div>
 
     <h2>操作</h2>
     <div class="actions">

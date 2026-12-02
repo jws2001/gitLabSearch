@@ -1,121 +1,97 @@
-from PIL import Image, ImageDraw, ImageFilter
+"""生成插件图标（原创设计，不使用任何第三方商标图样）。
 
-SIZE = 256
-img = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
+图样：深蓝渐变圆角底 + 白色放大镜 + 镜片内「GitLab」字样，
+表达「搜索 GitLab 项目」；不包含 GitLab tanuki 或其他官方图形。
+用法：python3 gen_logo.py
+"""
 
-# 1) 深色渐变背景(GitLab 深紫 -> 深蓝,与前景 tanuki 橙色形成强对比)
-grad = Image.new("RGBA", (SIZE, SIZE))
+import math
+import os
+
+from PIL import Image, ImageDraw, ImageFont
+
+OUT_SIZE = 256
+S = OUT_SIZE * 4  # 4 倍超采样后缩放，获得平滑边缘
+
+WHITE = (255, 255, 255, 255)
+
+FONT_CANDIDATES = [
+    "/System/Library/Fonts/Supplemental/Arial Bold.ttf",  # macOS
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",  # Linux
+    "C:/Windows/Fonts/arialbd.ttf",  # Windows
+]
+
+
+def load_font(size):
+    for candidate in FONT_CANDIDATES:
+        if os.path.exists(candidate):
+            return ImageFont.truetype(candidate, size)
+    return ImageFont.load_default()
+
+
+# 1) 深蓝渐变背景
+grad = Image.new("RGBA", (S, S))
 gp = grad.load()
-c1 = (41, 41, 97)     # #292961 GitLab 深紫
-c2 = (23, 19, 33)     # #171321 近黑深紫
-for y in range(SIZE):
-    for x in range(SIZE):
-        t = (x + y) / (2 * (SIZE - 1))
-        r = int(c1[0] + (c2[0] - c1[0]) * t)
-        g = int(c1[1] + (c2[1] - c1[1]) * t)
-        b = int(c1[2] + (c2[2] - c1[2]) * t)
-        gp[x, y] = (r, g, b, 255)
+c1 = (37, 99, 235)    # #2563EB 蓝
+c2 = (11, 18, 32)     # #0B1220 深海军蓝
+for y in range(S):
+    for x in range(S):
+        t = (x + y) / (2 * (S - 1))
+        gp[x, y] = (
+            int(c1[0] + (c2[0] - c1[0]) * t),
+            int(c1[1] + (c2[1] - c1[1]) * t),
+            int(c1[2] + (c2[2] - c1[2]) * t),
+            255,
+        )
 
-# 圆角矩形遮罩
-mask = Image.new("L", (SIZE, SIZE), 0)
-md = ImageDraw.Draw(mask)
-radius = 56
-md.rounded_rectangle([0, 0, SIZE - 1, SIZE - 1], radius=radius, fill=255)
+img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+mask = Image.new("L", (S, S), 0)
+ImageDraw.Draw(mask).rounded_rectangle(
+    [0, 0, S - 1, S - 1], radius=int(S * 56 / 256), fill=255
+)
 img.paste(grad, (0, 0), mask)
 
+# 2) 放大镜
+cx, cy = int(S * 0.42), int(S * 0.42)
+r_out = int(S * 0.255)
+ring_w = int(S * 0.060)
+r_in = r_out - ring_w
+
+# 镜片淡淡的玻璃质感（用 alpha 叠加，避免覆盖掉底部的渐变）
+tint = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+ImageDraw.Draw(tint).ellipse(
+    [cx - r_in, cy - r_in, cx + r_in, cy + r_in],
+    fill=(255, 255, 255, 34),
+)
+img = Image.alpha_composite(img, tint)
+
+# 镜片内「GitLab」字样（通用字体，非官方 wordmark）
 draw = ImageDraw.Draw(img)
+font = load_font(int(S * 0.115))
+draw.text((cx, cy), "GitLab", font=font, fill=WHITE, anchor="mm")
 
-# 2) 放大镜(白色)
-# 放大镜圆环:外圆 - 内圆,产生圆环
-cx, cy = 108, 108          # 镜片中心
-r_out = 64                 # 外半径
-ring_w = 14                # 圆环粗细
-r_in = r_out - ring_w      # 内半径
-
-# 画白色圆环
-ring_layer = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-rd = ImageDraw.Draw(ring_layer)
-rd.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=(255, 255, 255, 255))
+# 3) 放大镜圆环 + 把手（覆盖在镜片内容之上）
+ring = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+rd = ImageDraw.Draw(ring)
+rd.ellipse([cx - r_out, cy - r_out, cx + r_out, cy + r_out], fill=WHITE)
 rd.ellipse([cx - r_in, cy - r_in, cx + r_in, cy + r_in], fill=(0, 0, 0, 0))
 
-# 放大镜把手(白色,从镜片右下延伸)
-handle = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-hd = ImageDraw.Draw(handle)
-# 把手角度 45°,起点靠近外圆边缘右下,终点在右下
-import math
+handle_w = int(S * 0.078)
 angle = math.radians(45)
-sx = cx + int(math.cos(angle) * (r_out - 2))
-sy = cy + int(math.sin(angle) * (r_out - 2))
-ex = cx + int(math.cos(angle) * (r_out + 56))
-ey = cy + int(math.sin(angle) * (r_out + 56))
-hd.line([(sx, sy), (ex, ey)], fill=(255, 255, 255, 255), width=20)
-# 把手两端圆润
-hd.ellipse([ex - 10, ey - 10, ex + 10, ey + 10], fill=(255, 255, 255, 255))
-hd.ellipse([sx - 10, sy - 10, sx + 10, sy + 10], fill=(255, 255, 255, 255))
+sx = cx + int(math.cos(angle) * (r_out - ring_w // 2))
+sy = cy + int(math.sin(angle) * (r_out - ring_w // 2))
+ex = cx + int(math.cos(angle) * (r_out + int(S * 0.185)))
+ey = cy + int(math.sin(angle) * (r_out + int(S * 0.185)))
+rd.line([(sx, sy), (ex, ey)], fill=WHITE, width=handle_w)
+cap = handle_w // 2
+rd.ellipse([sx - cap, sy - cap, sx + cap, sy + cap], fill=WHITE)
+rd.ellipse([ex - cap, ey - cap, ex + cap, ey + cap], fill=WHITE)
 
-# 3) 镜片内:白色底 + GitLab tanuki 三角(官方橙红配色)
-tanuki = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-td = ImageDraw.Draw(tanuki)
+img = Image.alpha_composite(img, ring)
 
-# 先给镜片内部铺一层白底,让彩色 tanuki 清晰
-td.ellipse([cx - r_in + 2, cy - r_in + 2, cx + r_in - 2, cy + r_in - 2],
-           fill=(255, 255, 255, 255))
+# 4) 缩小到目标尺寸
+img = img.resize((OUT_SIZE, OUT_SIZE), Image.LANCZOS)
 
-# 中心三角区域 - 以镜片中心为基准
-scale = 0.58
-R = int(r_in * scale)
-top_y = cy - R
-mid_y = cy
-bot_y = cy + R
-
-ORANGE_LIGHT = (252, 163, 38, 255)   # #FCA326 亮橙
-ORANGE = (252, 109, 38, 255)         # #FC6D26 橙
-RED = (226, 67, 41, 255)             # #E24329 橙红
-
-# 左上三角(亮橙)
-td.polygon([
-    (cx - R, top_y),
-    (cx, top_y),
-    (cx - R // 2, mid_y + R // 6),
-], fill=ORANGE_LIGHT)
-# 右上三角(亮橙)
-td.polygon([
-    (cx, top_y),
-    (cx + R, top_y),
-    (cx + R // 2, mid_y + R // 6),
-], fill=ORANGE_LIGHT)
-# 中间左三角(橙色)
-td.polygon([
-    (cx - R // 2, mid_y + R // 6),
-    (cx, top_y),
-    (cx, bot_y),
-], fill=ORANGE)
-# 中间右三角(橙色)
-td.polygon([
-    (cx + R // 2, mid_y + R // 6),
-    (cx, top_y),
-    (cx, bot_y),
-], fill=ORANGE)
-# 底部 V 形(橙红)
-td.polygon([
-    (cx - R // 2, mid_y + R // 6),
-    (cx + R // 2, mid_y + R // 6),
-    (cx, bot_y),
-], fill=RED)
-
-# 合成:先镜内 tanuki,再放大镜圆环和把手(覆盖在上)
-# tanuki 只保留在镜片圆内 - 用圆形遮罩
-lens_mask = Image.new("L", (SIZE, SIZE), 0)
-lm = ImageDraw.Draw(lens_mask)
-lm.ellipse([cx - r_in + 2, cy - r_in + 2, cx + r_in - 2, cy + r_in - 2], fill=255)
-tanuki_masked = Image.new("RGBA", (SIZE, SIZE), (0, 0, 0, 0))
-tanuki_masked.paste(tanuki, (0, 0), lens_mask)
-
-img = Image.alpha_composite(img, tanuki_masked)
-img = Image.alpha_composite(img, ring_layer)
-img = Image.alpha_composite(img, handle)
-
-# 轻微投影提升质感:把手和圆环下方再加一圈淡阴影(可选,保持简洁,跳过)
-
-img.save("/Users/songsong/Desktop/wensong.jiaoCODE/gitLabSearch/logo.png", "PNG")
-print("logo.png saved", img.size)
+out_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "logo.png")
+img.save(out_path, "PNG")
+print("logo saved:", out_path, img.size)

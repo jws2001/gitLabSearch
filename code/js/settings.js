@@ -31,13 +31,13 @@
   function loadConfig() {
     const config = window.services.db.get(DB_KEYS.CONFIG) || {};
     baseUrlInput.value = config.baseUrl || 'https://gitlab.com';
-    tokenInput.value = config.token || '';
+    tokenInput.value = window.services.getToken();
     cloneDirInput.value = config.cloneDir || '';
     vscodeCommandInput.value = config.vscodeCommand || '';
   }
 
   function refreshStats() {
-    const projectsDoc = window.services.db.get(DB_KEYS.PROJECTS);
+    const projectsDoc = window.services.cache.getProjects();
     const count = projectsDoc && projectsDoc.items ? projectsDoc.items.length : 0;
     statCount.textContent = count;
     const config = window.services.db.get(DB_KEYS.CONFIG) || {};
@@ -87,11 +87,12 @@
     const v = validate();
     if (!v) return;
     const existing = window.services.db.get(DB_KEYS.CONFIG) || {};
+    delete existing.token; // Token 只存插件本地文件，不写入同步库
     window.services.db.put(DB_KEYS.CONFIG, {
       ...existing,
       baseUrl: v.baseUrl,
-      token: v.token,
     });
+    window.services.setToken(v.token);
     setStatus(testStatus, '配置已保存', 'success');
     refreshStats();
   });
@@ -111,17 +112,18 @@
         const approx = Math.min(95, 10 + page * 8);
         progressFill.style.width = approx + '%';
       });
-      window.services.db.put(DB_KEYS.PROJECTS, {
+      window.services.cache.putProjects({
         items: projects,
         updatedAt: new Date().toISOString(),
       });
       const existing = window.services.db.get(DB_KEYS.CONFIG) || {};
+      delete existing.token; // Token 只存插件本地文件，不写入同步库
       window.services.db.put(DB_KEYS.CONFIG, {
         ...existing,
         baseUrl: v.baseUrl,
-        token: v.token,
         lastSyncAt: new Date().toISOString(),
       });
+      window.services.setToken(v.token);
       progressFill.style.width = '100%';
       setStatus(syncStatus, `同步完成，共 ${projects.length} 个项目`, 'success');
       refreshStats();
@@ -146,7 +148,7 @@
 
   clearBtn.addEventListener('click', () => {
     if (!confirm('确定要清除本地缓存吗？项目列表和搜索历史将被删除（配置保留）。')) return;
-    window.services.db.remove(DB_KEYS.PROJECTS);
+    window.services.cache.removeProjects();
     window.services.db.remove(DB_KEYS.HISTORY);
     const existing = window.services.db.get(DB_KEYS.CONFIG) || {};
     delete existing.lastSyncAt;
@@ -183,6 +185,10 @@
 
   saveVSCodeBtn.addEventListener('click', () => {
     const command = vscodeCommandInput.value.trim();
+    if (command && command !== 'code' && command !== 'code-insiders') {
+      setStatus(vscodeStatus, '只支持 code 或 code-insiders', 'err');
+      return;
+    }
     const existing = window.services.db.get(DB_KEYS.CONFIG) || {};
     window.services.db.put(DB_KEYS.CONFIG, { ...existing, vscodeCommand: command });
     setStatus(vscodeStatus, command ? `已保存：${command}` : '已保存（使用默认 code 命令）', 'success');
